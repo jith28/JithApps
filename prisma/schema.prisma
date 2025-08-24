@@ -1,0 +1,256 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String?  @unique
+  phone        String?  @unique
+  role         String   @default("VISITOR") // VISITOR, USER, BUSINESS_OWNER, MODERATOR, ADMIN
+  passwordHash String?
+  emailVerified DateTime?
+  phoneVerified DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  lastLoginAt  DateTime?
+
+  // Relations
+  businesses   Business[]
+  reviews      Review[]
+  claims       Claim[]
+  favorites    Favorite[]
+  payments     Payment[]
+
+  @@map("users")
+}
+
+model Business {
+  id              String   @id @default(cuid())
+  ownerUserId     String?
+  name            String
+  slug            String   @unique
+  categoryId      String
+  subcategoryId   String?
+  cityId          String
+  area            String?
+  address         String
+  latitude        Float?
+  longitude       Float?
+  phone           String?
+  whatsapp        String?
+  website         String?
+  instagram       String?
+  facebook        String?
+  tiktok          String?
+  priceTier       String   @default("BUDGET") // BUDGET, MODERATE, PREMIUM, LUXURY
+  descriptionShort String?
+  descriptionLong String?
+  hoursJson       String?  // JSON as string
+  amenitiesJson   String?  // JSON as string
+  featuresJson    String?  // JSON as string
+  isVerified      Boolean  @default(false)
+  plan            String   @default("FREE") // FREE, PRO, GOLD
+  planStatus      String   @default("ACTIVE") // ACTIVE, EXPIRED, CANCELLED, GRACE_PERIOD
+  planRenewAt     DateTime?
+  status          String   @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED, PENDING
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  owner          User?     @relation(fields: [ownerUserId], references: [id])
+  category       Category  @relation(fields: [categoryId], references: [id])
+  subcategory    Category? @relation("Subcategory", fields: [subcategoryId], references: [id])
+  city           City      @relation(fields: [cityId], references: [id])
+  photos         BusinessPhoto[]
+  reviews        Review[]
+  claims         Claim[]
+  favorites      Favorite[]
+  payments       Payment[]
+
+  @@map("businesses")
+}
+
+model BusinessPhoto {
+  id         String   @id @default(cuid())
+  businessId String
+  url        String
+  alt        String?
+  isCover    Boolean  @default(false)
+  status     String   @default("ACTIVE") // ACTIVE, INACTIVE, FLAGGED
+  createdAt  DateTime @default(now())
+
+  // Relations
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("business_photos")
+}
+
+model Category {
+  id       String @id @default(cuid())
+  name     String
+  slug     String @unique
+  parentId String?
+
+  // Relations
+  parent   Category?  @relation("ParentCategory", fields: [parentId], references: [id])
+  children Category[] @relation("ParentCategory")
+  businesses Business[]
+  subcategoryBusinesses Business[] @relation("Subcategory")
+  events   Event[]
+
+  @@map("categories")
+}
+
+model City {
+  id     String @id @default(cuid())
+  name   String
+  slug   String @unique
+  region String?
+
+  // Relations
+  businesses Business[]
+  events     Event[]
+
+  @@map("cities")
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String
+  rating     Int
+  title      String?
+  body       String?
+  photosJson String?  // JSON as string
+  status     String   @default("PENDING") // PENDING, APPROVED, REJECTED, FLAGGED
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@map("reviews")
+}
+
+model Claim {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String
+  method     String   // EMAIL, PHONE, DOCUMENT
+  verified   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  verifiedAt DateTime?
+
+  // Relations
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("claims")
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String
+  businessId String
+  createdAt  DateTime @default(now())
+
+  // Relations
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@map("favorites")
+}
+
+model Banner {
+  id         String   @id @default(cuid())
+  slot       String
+  imageUrl   String
+  targetUrl  String
+  startsAt   DateTime
+  endsAt     DateTime
+  isActive   Boolean  @default(true)
+  impressions Int     @default(0)
+  clicks     Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("banners")
+}
+
+model Plan {
+  id        String @id @default(cuid())
+  code      String @unique
+  name      String
+  priceLkr  Int
+  perksJson String // JSON as string
+  isActive  Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  payments  Payment[]
+
+  @@map("plans")
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  userId       String
+  businessId   String?
+  planCode     String
+  provider     String   // PAYHERE, STRIPE
+  providerRef  String?
+  amountLkr    Int
+  currency     String   @default("LKR")
+  status       String   @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED, CANCELLED
+  periodStart  DateTime?
+  periodEnd    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  plan         Plan     @relation(fields: [planCode], references: [code])
+
+  @@map("payments")
+}
+
+model Event {
+  id              String   @id @default(cuid())
+  title           String
+  slug            String   @unique
+  cityId          String
+  venue           String?
+  startsAt        DateTime
+  endsAt          DateTime
+  categoryId      String
+  imageUrl        String?
+  summary         String?
+  body            String?
+  organizerName   String
+  organizerContact String?
+  ticketUrl       String?
+  isFeatured      Boolean  @default(false)
+  status          String   @default("ACTIVE") // ACTIVE, INACTIVE, CANCELLED, COMPLETED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  city            City     @relation(fields: [cityId], references: [id])
+  category        Category @relation(fields: [categoryId], references: [id])
+
+  @@map("events")
+}
