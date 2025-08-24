@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: urban8-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: urban8
+      POSTGRES_USER: urban8_user
+      POSTGRES_PASSWORD: urban8_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - urban8-network
+
+  # Redis for caching (optional)
+  redis:
+    image: redis:7-alpine
+    container_name: urban8-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - urban8-network
+
+  # Urban8 Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: urban8-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://urban8_user:urban8_password@postgres:5432/urban8
+      - REDIS_URL=redis://redis:6379
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXTAUTH_SECRET=your-nextauth-secret-key-here
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - urban8-network
+
+  # Prisma Studio (for database management)
+  prisma-studio:
+    image: node:18-alpine
+    container_name: urban8-prisma-studio
+    working_dir: /app
+    ports:
+      - "5555:5555"
+    environment:
+      - DATABASE_URL=postgresql://urban8_user:urban8_password@postgres:5432/urban8
+    volumes:
+      - .:/app
+    command: >
+      sh -c "
+        npm install &&
+        npx prisma generate &&
+        npx prisma studio --hostname 0.0.0.0 --port 5555
+      "
+    depends_on:
+      - postgres
+    networks:
+      - urban8-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  urban8-network:
+    driver: bridge
